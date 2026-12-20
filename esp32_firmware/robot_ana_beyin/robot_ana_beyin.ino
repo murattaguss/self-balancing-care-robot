@@ -62,7 +62,22 @@ const float DIVIDER_RATIO   = (33.0f + 10.0f) / 10.0f;  // 4.3
 
 // ======================= LQR ve kontrol ayarları =======================
 // lqr_hesapla.py çıktısı - şasi ölçülünce betik tekrar çalıştırılıp buraya yapıştırılır
-const float LQR_K[4] = {-102.9819f, -8.0667f, -28.4655f, -41.2240f};
+const float LQR_K[4] = {-105.7600f, -8.2942f, -29.3373f, -39.9553f};
+// ileri besleme: aynı betiğin çıktısı, LQR_K ile birlikte güncellenir.
+// hız referansı değişirken gereken öne eğilme ve gerilim önceden verilir; LQR yalnız sapmayı düzeltir.
+const float FF_THETA_RAD_PER_MPS2 = 0.1497f;
+const float FF_VOLT_PER_MPS2      = 0.8388f;
+const float FF_VOLT_PER_MPS       = 7.8209f;
+const bool  FEEDFORWARD_ENABLE    = true;    // karşılaştırma için false yapılabilir
+const float FF_ACCEL_TAU_S        = 0.30f;   // referans ivmesinin yumuşatma süresi (modelde en az sarsıntı)
+
+// ivme telafisi: robot hızlanırken ivmeölçer bu hızlanmayı da eğim sanar. enkoder ve
+// jiroskoptan bilinen yatay ivme ölçümden çıkarılır.
+const bool  ACCEL_COMP_ENABLE   = true;      // karşılaştırma için false yapılabilir
+const float IMU_HEIGHT_M        = 0.09f;     // mpu6050'nin teker aksından yüksekliği (ÖLÇÜLECEK)
+const float ACC_LSB_PER_G       = 8192.0f;   // ±4g ayarında
+const float ACCEL_COMP_TAU_S    = 0.03f;     // ivme kestiriminin süzme süresi
+const float ACCEL_COMP_MAX_MPS2 = 3.0f;      // teker havadayken saçma değerleri sınırlar
 
 const float CONTROL_PERIOD_US   = 5000.0f;   // 200 Hz
 const float FALL_CUTOFF_DEG     = 35.0f;     // bu açıyı aşınca motorlar kesilir
@@ -91,6 +106,18 @@ const int   RIGHT_MOTOR_SIGN = 1;
 // hareket hedefleri
 const float DRIVE_SPEED_MPS     = 0.20f;  // eldiven ileri/geri
 const float TURN_RATE_DPS       = 60.0f;  // eldiven sağ/sol (~1,5 sn'de 90°)
+
+// şartname Ö2: ileri/geri komutunda ~0,5 m, dönüş komutunda ~90°.
+// el eğik tutuldukça robot hedefe kadar gider ve kendiliğinden durur; el erken düzelirse (STOP)
+// hemen durur. aynı hareketi tekrarlamak için el önce düzeltilip yeniden eğilir (1 m = iki kez ileri).
+const bool  GLOVE_STEP_MODE     = true;   // false: el eğik kaldıkça sınırsız gider/döner (eski davranış)
+const float STEP_DISTANCE_M     = 0.50f;
+const float STEP_TURN_DEG       = 90.0f;
+
+// şartname Ö5: robot hedefte 5 s bekledikten sonra istasyona yönelir. uygulama bu 5 s'yi robot
+// tamamen durduktan sonra saymaya başladığı için robotun beklemesi biraz daha uzun tutuldu.
+const unsigned long DOCK_IDLE_WAIT_MS = 7000;  // eldiven STOP + ir görünür bu kadar sürerse yanaşma başlar
+const unsigned long DOCK_WAIT_IR_GAP_MS = 500; // ir bu süreden kısa kesilirse bekleme sıfırlanmaz
 const float DOCK_SPEED_MPS      = 0.10f;  // istasyona yaklaşma
 const float DOCK_SLOW_MPS       = 0.05f;  // hizalanırken
 const float DOCK_TURN_DPS       = 30.0f;
@@ -107,8 +134,17 @@ const unsigned long TOF_STALE_MS  = 300;   // bundan eski ölçüm kullanılmaz
 const float YAW_FF_V_PER_DPS = 0.020f;
 const float YAW_KP_V_PER_DPS = 0.030f;
 
-// 333 rpm, 1:30 redüksiyon, 11 ppr enkoder (A fazı yükselen kenar), 65 mm teker -> ~1615 darbe/m
-const float PULSES_PER_METER = 1615.0f;
+// düz giderken yön tutma: dönüş komutu yokken biriken yön hatası küçük bir dönüşle geri alınır
+const float HEADING_KP_DPS_PER_DEG = 2.0f;   // 1° sapma -> 2 °/s düzeltme
+const float HEADING_MAX_CORR_DPS   = 15.0f;
+
+// yumuşak kalkış/duruş: hız referansları en fazla bu ivmeyle değişir (ilaç kutusu kaymasın)
+const float DRIVE_ACCEL_MPS2 = 0.40f;   // 0 -> 0,20 m/s yaklaşık 0,5 sn
+const float TURN_ACCEL_DPS2  = 240.0f;  // 0 -> 60 °/s yaklaşık 0,25 sn
+
+// 333 rpm, 1:30 redüksiyon, 11 ppr enkoder (A fazı yükselen kenar) -> teker turunda 330 darbe
+const float WHEEL_DIAMETER_M = 0.088f;   // 88 x 38 mm arazi tekeri (gelince cetvelle ölçün)
+const float PULSES_PER_METER = 330.0f / (PI * WHEEL_DIAMETER_M);  // 88 mm: ~1194 darbe/m
 
 const float CHARGE_DETECT_VOLT = 9.0f;   // şarj pedinde bu gerilimin üstü = şarj akımı başladı
 
@@ -150,11 +186,20 @@ float pitchRateDps = 0.0f;
 float yawDeg = 0.0f;         // görev başından beri toplam dönüş (RESET ile sıfırlanır)
 float yawRateDps = 0.0f;
 float gyroBiasY = 0.0f, gyroBiasZ = 0.0f;
+bool imuOk = false;          // mpu6050'den düzenli veri geliyor mu
+int imuFailCount = 0;
 
 float posM = 0.0f, velMps = 0.0f, prevPosM = 0.0f;
 float posRefM = 0.0f;
 float velRefMps = 0.0f;
 float yawRateRefDps = 0.0f;
+float velCmdMps = 0.0f;      // yumuşatılmış hız referansı (kontrolcüye giden)
+float accFfMps2 = 0.0f;      // ileri besleme için süzülmüş referans ivmesi
+float imuAccelMps2 = 0.0f;   // mpu6050 noktasının yatay ivmesi (ivme telafisi)
+float accVelF = 0.0f, accPitchF = 0.0f;
+float prevVelForAcc = 0.0f, prevPitchRateRad = 0.0f;
+float yawRateCmdDps = 0.0f;  // yumuşatılmış dönüş hızı referansı
+float headingRefDeg = 0.0f;  // dönüş komutu yokken tutulan yön
 float distOffsetM = 0.0f;    // telemetrideki mesafe için RESET ofseti
 long lastResetToken = 0;     // uygulamanın son gönderdiği RESET numarası
 
@@ -167,6 +212,15 @@ unsigned long lastSlowReadMs = 0;
 unsigned long dockContactMs = 0;
 unsigned long lastIrSeenMs = 0;
 unsigned long uprightSinceMs = 0;
+unsigned long dockWaitStartMs = 0;   // eldiven STOP iken ir'nin görülmeye başladığı an (0: beklemiyor)
+unsigned long dockWaitIrSeenMs = 0;
+
+// eldiven adım komutu (GLOVE_STEP_MODE)
+char stepCmd[8] = "";        // yürütülen adımın komutu, boş: adım yok
+bool stepDone = false;       // adım hedefine ulaştı, el düzelene kadar yeni hareket yok
+float stepStartPosM = 0.0f;
+float stepTargetYawDeg = 0.0f;
+bool turnHeadingLocked = false;  // dönüş adımında hedef yön tutuluyor (yön tutma bunu düzeltir)
 int lastIrSide = 0;  // -1 sol, 0 orta, 1 sağ
 
 VL53L0X tof;
@@ -287,11 +341,31 @@ void calibrateImu() {
 void updateImu(float dt) {
   int16_t ax, az, gy, gz;
   if (!readMpuRaw(&ax, &az, &gy, &gz)) {
-    // motor titreşiminden kablo anlık temassızlık yaparsa sensörü yeniden başlat
-    initMPU6050();
+    // 10 okuma (50 ms) üst üste gelmezse sensör yok sayılır, motorlar kesilir (controlStep)
+    imuFailCount++;
+    if (imuFailCount >= 10) imuOk = false;
+    // kablo anlık temassızlık yaptıysa sensörü 100 ms'de bir yeniden başlatmayı dene
+    if (imuFailCount % 20 == 0) initMPU6050();
     return;
   }
-  float accelPitchDeg = PITCH_SIGN * atan2f((float)ax, (float)az) * 180.0f / PI;
+  // atan2(PITCH_SIGN*ax, az): robot dikken PITCH_SIGN*atan2(ax, az) ile aynı
+  float fx = PITCH_SIGN * (float)ax;
+  float fz = (float)az;
+  if (ACCEL_COMP_ENABLE && imuOk) {
+    // ileri hızlanma ivmeölçere geriye eğilme gibi görünür; bilinen yatay ivme geri eklenir.
+    // imuAccelMps2 bir önceki adımdan (5 ms) gelir.
+    float th = pitchDeg * PI / 180.0f;
+    float aLsb = imuAccelMps2 * ACC_LSB_PER_G / 9.81f;
+    fx += aLsb * cosf(th);
+    fz -= aLsb * sinf(th);
+  }
+  float accelPitchDeg = atan2f(fx, fz) * 180.0f / PI;
+  imuFailCount = 0;
+  if (!imuOk) {
+    // sensör yeni geldiyse eski tahmin yerine doğrudan ivmeölçer açısından başla
+    pitchDeg = accelPitchDeg;
+    imuOk = true;
+  }
   pitchRateDps = GYRO_PITCH_SIGN * PITCH_SIGN * ((float)gy - gyroBiasY) / 65.5f;
   yawRateDps   = GYRO_YAW_SIGN * ((float)gz - gyroBiasZ) / 65.5f;
 
@@ -311,6 +385,17 @@ void updateOdometry(float dt) {
   prevPosM = posM;
   // enkoder çözünürlüğü kaba olduğu için ~30 ms zaman sabitli alçak geçiren filtre
   velMps += 0.14f * (rawVel - velMps);
+
+  // mpu6050 noktasının yatay ivmesi = teker ivmesi + gövdenin açısal ivmesi x (r + h).
+  // enkoder tekeri gövdeye göre saydığı için yerdeki hız = velMps + r * eğim hızı.
+  float pitchRateRad = pitchRateDps * PI / 180.0f;
+  float k = dt / (ACCEL_COMP_TAU_S + dt);
+  accVelF   += k * ((velMps - prevVelForAcc) / dt - accVelF);
+  accPitchF += k * ((pitchRateRad - prevPitchRateRad) / dt - accPitchF);
+  prevVelForAcc = velMps;
+  prevPitchRateRad = pitchRateRad;
+  imuAccelMps2 = constrain(accVelF + (0.5f * WHEEL_DIAMETER_M + IMU_HEIGHT_M) * accPitchF,
+                           -ACCEL_COMP_MAX_MPS2, ACCEL_COMP_MAX_MPS2);
 }
 
 float readDividerVolt(int pin) {
@@ -332,6 +417,26 @@ void resetBalanceStates() {
   velMps = 0.0f;
   velRefMps = 0.0f;
   yawRateRefDps = 0.0f;
+  velCmdMps = 0.0f;
+  yawRateCmdDps = 0.0f;
+  headingRefDeg = yawDeg;
+  accFfMps2 = 0.0f;
+  accVelF = 0.0f;
+  accPitchF = 0.0f;
+  prevVelForAcc = 0.0f;
+  prevPitchRateRad = pitchRateDps * PI / 180.0f;
+  stepCmd[0] = '\0';
+  stepDone = false;
+  turnHeadingLocked = false;
+  dockWaitStartMs = 0;
+}
+
+// cur değerini target'a en fazla maxStep kadar yaklaştırır
+float slewToward(float cur, float target, float maxStep) {
+  float d = target - cur;
+  if (d > maxStep) d = maxStep;
+  else if (d < -maxStep) d = -maxStep;
+  return cur + d;
 }
 
 void handleGloveInput() {
@@ -348,13 +453,65 @@ void handleGloveInput() {
   }
 }
 
+bool isTurnCmd(const char* c) {
+  return !strcmp(c, "LEFT") || !strcmp(c, "RIGHT");
+}
+
 void applyGloveCommand() {
   velRefMps = 0.0f;
   yawRateRefDps = 0.0f;
-  if (!strcmp(gloveCmd, "FWD"))        velRefMps = DRIVE_SPEED_MPS;
-  else if (!strcmp(gloveCmd, "BWD"))   velRefMps = -DRIVE_SPEED_MPS;
-  else if (!strcmp(gloveCmd, "RIGHT")) yawRateRefDps = TURN_RATE_DPS;
-  else if (!strcmp(gloveCmd, "LEFT"))  yawRateRefDps = -TURN_RATE_DPS;
+
+  if (!GLOVE_STEP_MODE) {
+    if (!strcmp(gloveCmd, "FWD"))        velRefMps = DRIVE_SPEED_MPS;
+    else if (!strcmp(gloveCmd, "BWD"))   velRefMps = -DRIVE_SPEED_MPS;
+    else if (!strcmp(gloveCmd, "RIGHT")) yawRateRefDps = TURN_RATE_DPS;
+    else if (!strcmp(gloveCmd, "LEFT"))  yawRateRefDps = -TURN_RATE_DPS;
+    return;
+  }
+
+  if (!isMotionCmd(gloveCmd)) {
+    // STOP: hız referansları sıfır, robot yumuşakça durur.
+    // dönüş yarıda kesildiyse olduğu yönde kalsın (hedef 90°'ye kendiliğinden tamamlamasın)
+    if (stepCmd[0] != '\0' && !stepDone && isTurnCmd(stepCmd)) {
+      turnHeadingLocked = false;
+      headingRefDeg = yawDeg;
+    }
+    stepCmd[0] = '\0';
+    stepDone = false;
+    return;
+  }
+
+  // yeni hareket komutu -> yeni adım (aynı komut sürdükçe aynı adım devam eder)
+  if (strcmp(gloveCmd, stepCmd) != 0) {
+    strncpy(stepCmd, gloveCmd, sizeof(stepCmd) - 1);
+    stepCmd[sizeof(stepCmd) - 1] = '\0';
+    stepDone = false;
+    stepStartPosM = posRefM;
+    if (isTurnCmd(stepCmd)) {
+      // hedef, o an tutulan yöne göre ±90°; dönüş bitince yön tutma kalan hatayı düzeltir
+      float dir = !strcmp(stepCmd, "RIGHT") ? 1.0f : -1.0f;
+      stepTargetYawDeg = headingRefDeg + dir * STEP_TURN_DEG;
+      headingRefDeg = stepTargetYawDeg;
+      turnHeadingLocked = true;
+    }
+  }
+  if (stepDone) return;
+
+  if (isTurnCmd(stepCmd)) {
+    float dir = !strcmp(stepCmd, "RIGHT") ? 1.0f : -1.0f;
+    float remainingDeg = dir * (stepTargetYawDeg - yawDeg);
+    // dönüş hızı TURN_ACCEL ile iner; bu sürede dönülecek açı kadar önce bırak
+    float brakeDeg = yawRateCmdDps * yawRateCmdDps / (2.0f * TURN_ACCEL_DPS2);
+    if (remainingDeg <= brakeDeg) stepDone = true;
+    else yawRateRefDps = dir * TURN_RATE_DPS;
+  } else {
+    float dir = !strcmp(stepCmd, "FWD") ? 1.0f : -1.0f;
+    float traveledM = dir * (posRefM - stepStartPosM);
+    // hız DRIVE_ACCEL ile iner; frenleme mesafesi kadar önce bırakınca referans tam hedefte durur
+    float brakeM = velCmdMps * velCmdMps / (2.0f * DRIVE_ACCEL_MPS2);
+    if (traveledM + brakeM >= STEP_DISTANCE_M) stepDone = true;
+    else velRefMps = dir * DRIVE_SPEED_MPS;
+  }
 }
 
 // istasyona kalan mesafeye göre yaklaşma hızı; sensör yoksa veya ölçüm eskiyse sabit hız
@@ -415,10 +572,19 @@ void updateMode() {
         mode = MODE_DOCK_CONTACT;
         dockContactMs = now;
         posRefM = posM + DOCK_PRESS_M;
-      } else if (irVisible && !motion) {
-        // eldiven "dur" konumundayken istasyon görülürse kontrol otonom güdüme geçer
-        mode = MODE_DOCK_SEEK;
-        lastIrSeenMs = now;
+      } else if (motion) {
+        dockWaitStartMs = 0;
+      } else if (irVisible) {
+        // eldiven "dur" konumundayken istasyon DOCK_IDLE_WAIT_MS boyunca görülürse otonom güdüme geçer
+        dockWaitIrSeenMs = now;
+        if (dockWaitStartMs == 0) dockWaitStartMs = now;
+        if (now - dockWaitStartMs >= DOCK_IDLE_WAIT_MS) {
+          mode = MODE_DOCK_SEEK;
+          lastIrSeenMs = now;
+          dockWaitStartMs = 0;
+        }
+      } else if (dockWaitStartMs != 0 && now - dockWaitIrSeenMs > DOCK_WAIT_IR_GAP_MS) {
+        dockWaitStartMs = 0;  // istasyon görünmez oldu, bekleme baştan
       }
       break;
     case MODE_DOCK_SEEK:
@@ -459,6 +625,17 @@ void controlStep(float dt) {
 
   unsigned long now = millis();
 
+  // eğim bilinmeden denge yapılamaz: imu yoksa motorlar kapalı, robot devrik sayılır
+  if (!imuOk) {
+    if (mode != MODE_FALLEN) {
+      mode = MODE_FALLEN;
+      resetBalanceStates();
+    }
+    uprightSinceMs = 0;
+    stopMotors();
+    return;
+  }
+
   if (mode == MODE_FALLEN) {
     stopMotors();
     // biri robotu dik tutarsa (|eğim| < 5° ve 0,5 sn) dengeye yeniden başla
@@ -495,17 +672,48 @@ void controlStep(float dt) {
     yawRateRefDps = 0.0f;
   }
 
-  posRefM += velRefMps * dt;
+  // referansları yumuşat: ani kalkış ve duruşta gövde sarsılmasın, kutu kaymasın
+  float prevVelCmd = velCmdMps;
+  velCmdMps = slewToward(velCmdMps, velRefMps, DRIVE_ACCEL_MPS2 * dt);
+  yawRateCmdDps = slewToward(yawRateCmdDps, yawRateRefDps, TURN_ACCEL_DPS2 * dt);
+
+  // ileri besleme: referansın ivmesi yumuşatılır; bu ivme için gereken öne eğilme ve
+  // gerilim (ivme + sabit hızdaki geri-EMK) LQR'a sapma beklemeden önceden verilir
+  float accFfPrev = accFfMps2;
+  accFfMps2 += dt / (FF_ACCEL_TAU_S + dt) * ((velCmdMps - prevVelCmd) / dt - accFfMps2);
+  float thetaFf = 0.0f, thetaDotFf = 0.0f, uFf = 0.0f;
+  if (FEEDFORWARD_ENABLE) {
+    thetaFf = FF_THETA_RAD_PER_MPS2 * accFfMps2;
+    thetaDotFf = FF_THETA_RAD_PER_MPS2 * (accFfMps2 - accFfPrev) / dt;
+    uFf = FF_VOLT_PER_MPS2 * accFfMps2 + FF_VOLT_PER_MPS * velCmdMps;
+  }
+
+  // yön tutma: dönüş bitince o anki yön hedef alınır, düz giderken sapma olursa geri döndürülür.
+  // istasyona yanaşırken yönü ir güdümü belirlediği için orada devre dışı.
+  // adım modunda dönüş hedefi (±90°) kilitlidir: dönüş bitince yön tutma kalan farkı kapatır.
+  float yawCmdDps = yawRateCmdDps;
+  if (mode != MODE_NORMAL) {
+    headingRefDeg = yawDeg;
+    turnHeadingLocked = false;
+  } else if (yawRateRefDps != 0.0f || yawRateCmdDps != 0.0f) {
+    if (!turnHeadingLocked) headingRefDeg = yawDeg;
+  } else {
+    float corr = HEADING_KP_DPS_PER_DEG * (headingRefDeg - yawDeg);
+    yawCmdDps += constrain(corr, -HEADING_MAX_CORR_DPS, HEADING_MAX_CORR_DPS);
+  }
+
+  posRefM += velCmdMps * dt;
   float posErr = posM - posRefM;
   if (posErr > MAX_POS_ERROR_M) { posRefM = posM - MAX_POS_ERROR_M; posErr = MAX_POS_ERROR_M; }
   if (posErr < -MAX_POS_ERROR_M) { posRefM = posM + MAX_POS_ERROR_M; posErr = -MAX_POS_ERROR_M; }
 
   float theta = (pitchDeg - balanceOffsetDeg) * PI / 180.0f;
   float thetaDot = pitchRateDps * PI / 180.0f;
-  float velErr = velMps - velRefMps;
+  float velErr = velMps - velCmdMps;
 
-  float u = -(LQR_K[0] * theta + LQR_K[1] * thetaDot + LQR_K[2] * posErr + LQR_K[3] * velErr);
-  float uTurn = YAW_FF_V_PER_DPS * yawRateRefDps + YAW_KP_V_PER_DPS * (yawRateRefDps - yawRateDps);
+  float u = uFf - (LQR_K[0] * (theta - thetaFf) + LQR_K[1] * (thetaDot - thetaDotFf) +
+                   LQR_K[2] * posErr + LQR_K[3] * velErr);
+  float uTurn = YAW_FF_V_PER_DPS * yawCmdDps + YAW_KP_V_PER_DPS * (yawCmdDps - yawRateDps);
 
   float uLeft  = constrain(u + uTurn, -MAX_MOTOR_VOLT, MAX_MOTOR_VOLT);
   float uRight = constrain(u - uTurn, -MAX_MOTOR_VOLT, MAX_MOTOR_VOLT);
@@ -523,6 +731,10 @@ void handleUdpInput() {
   if (buf[0] == '{') return;  // kendi yayınımız geri geldiyse yoksay
 
   // telefonun adresini kaydet; telemetri artık doğrudan bu telefona gönderilir
+  if (!phoneKnown || phoneIp != udp.remoteIP()) {
+    Serial.print("telefon baglandi: ");
+    Serial.println(udp.remoteIP());
+  }
   phoneIp = udp.remoteIP();
   phoneKnown = true;
   lastPhoneMsgMs = millis();
@@ -533,6 +745,8 @@ void handleUdpInput() {
     long token = (buf[5] == ':') ? atol(buf + 6) : 0;
     if (token != lastResetToken) {
       distOffsetM = posM;
+      headingRefDeg -= yawDeg;  // tutulan yön, sıfırlanan açıya göre kaydırılır
+      stepTargetYawDeg -= yawDeg;
       yawDeg = 0.0f;
       lastResetToken = token;
     }
@@ -591,12 +805,12 @@ void handleSerial() {
   }
   if (diagnostics && millis() - lastDiagMs >= 200) {
     lastDiagMs = millis();
-    Serial.printf("mod:%s pitch:%.2f rate:%.1f x:%.3f v:%.2f yaw:%.1f | ir L%d C%d R%d | kutu:%d dock:%d | "
-                  "tof:%dmm | pil:%.2fV sarjGiris:%.2fV | eldiven:%s\n",
-                  modeName(), pitchDeg, pitchRateDps, posM, velMps, yawDeg,
+    Serial.printf("imu:%s mod:%s pitch:%.2f rate:%.1f x:%.3f v:%.2f yaw:%.1f | ir L%d C%d R%d | kutu:%d dock:%d | "
+                  "tof:%dmm | pil:%.2fV sarjGiris:%.2fV | eldiven:%s | wifi:%d cihaz\n",
+                  imuOk ? "ok" : "YOK", modeName(), pitchDeg, pitchRateDps, posM, velMps, yawDeg,
                   digitalRead(PIN_IR_LEFT) == LOW, digitalRead(PIN_IR_CENTER) == LOW,
                   digitalRead(PIN_IR_RIGHT) == LOW, digitalRead(PIN_SWITCH_BOX) == LOW,
-                  digitalRead(PIN_SWITCH_DOCK) == LOW, tofMm, batteryVolt, chargeInVolt, gloveCmd);
+                  digitalRead(PIN_SWITCH_DOCK) == LOW, tofMm, batteryVolt, chargeInVolt, gloveCmd, WiFi.softAPgetStationNum());
   }
 }
 

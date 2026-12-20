@@ -5,8 +5,8 @@
 #   pip3 install numpy
 #   python3 lqr_hesapla.py
 #
-# Çıktıdaki "const float LQR_K[4] = {...};" satırını robot_ana_beyin.ino içindeki
-# aynı satırın yerine yapıştırın.
+# Çıktıdaki "const float LQR_K[4] = {...};" ve altındaki üç "FF_..." satırını
+# robot_ana_beyin.ino içindeki aynı satırların yerine yapıştırın.
 #
 # Model: doğrusallaştırılmış tekerlekli ters sarkaç (iki teker birlikte, düzlemsel)
 #   durum  x = [teta (rad), teta_dot (rad/s), konum (m), hiz (m/s)]
@@ -22,7 +22,7 @@ import numpy as np
 # ---------------- fiziksel parametreler (ÖLÇÜLECEK) ----------------
 m_govde = 1.40      # kg   - gövde + pil + elektronik + ilaç kutusu (tekerler hariç)
 m_teker = 0.08      # kg   - tek teker + kaplin
-r = 0.0325          # m    - teker yarıçapı (65 mm teker)
+r = 0.044           # m    - teker yarıçapı (88 x 38 mm arazi tekeri)
 l = 0.11            # m    - teker ekseninden gövde ağırlık merkezine yükseklik
 govde_yukseklik = 0.22  # m - eylemsizlik momenti yaklaşımı için
 govde_derinlik = 0.08   # m
@@ -112,6 +112,16 @@ for _ in range(200000):
     P = Pn
 K = np.linalg.solve(R + Bd.T @ P @ Bd, Bd.T @ P @ Ad)
 
+# ---------------- ileri besleme ----------------
+# Robot sabit A ivmesiyle hızlanırken (teta sabit, teta_dd = 0) modelden:
+#   M11*A = tau/r                 -> tau = r*M11*A
+#   M12*A = m*g*l*teta - tau      -> teta = (M12 + r*M11)*A / (m*g*l)
+#   tau = a*u - (b/r)*hiz         -> u = (r*M11/a)*A + (b/(a*r))*hiz
+# Kod bu eğimi ve gerilimi hız referansının ivmesinden önceden verir; LQR yalnız sapmayı düzeltir.
+ff_teta = (M12 + r * M11) / (m_govde * g * l)   # rad / (m/s^2)
+ff_u_ivme = r * M11 / a                          # V / (m/s^2)
+ff_u_hiz = b / (a * r)                           # V / (m/s)   (= Ke/r, geri-EMK)
+
 acik = np.linalg.eigvals(A)
 kapali = np.linalg.eigvals(Ad - Bd @ K)
 
@@ -124,3 +134,8 @@ print("K =", K.flatten())
 print()
 print("// lqr_hesapla.py çıktısı - robot_ana_beyin.ino içine yapıştırın")
 print("const float LQR_K[4] = {%.4ff, %.4ff, %.4ff, %.4ff};" % tuple(K.flatten()))
+print("const float FF_THETA_RAD_PER_MPS2 = %.4ff;" % ff_teta)
+print("const float FF_VOLT_PER_MPS2      = %.4ff;" % ff_u_ivme)
+print("const float FF_VOLT_PER_MPS       = %.4ff;" % ff_u_hiz)
+print()
+print("0,4 m/s^2 ivmede öne eğilme: %.1f derece" % np.rad2deg(ff_teta * 0.4))

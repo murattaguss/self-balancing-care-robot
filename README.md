@@ -26,8 +26,8 @@ A two-wheeled self-balancing robot that carries a medicine box around the house,
 ### How it fits together
 
 - **Robot (ESP32).** Reads the MPU6050 at 200 Hz, estimates tilt with a complementary filter and balances with a discrete LQR controller, `u = −K·x`, where `x = [tilt, tilt rate, wheel position, wheel velocity]`. Motors are JGB37-520 gearmotors driven by two BTS7960B boards. Above ±35° the motors are cut.
-- **Glove (ESP8266).** The hand's resting pose is zeroed at power-up. Tilting forward/back/left/right sends `FWD / BWD / LEFT / RIGHT`, a flat hand sends `STOP`. Packets go out at 20 Hz over ESP-NOW; if the robot hears nothing for 500 ms it stops.
-- **Charging station.** A 38 kHz IR beacon (4× LTE-4208) is picked up by three TSOP4038 receivers on the robot. Once the glove is at STOP and the beacon is visible, the robot steers in on its own, presses onto spring contacts, settles, and switches the motors off. The charge LED is driven by the charging circuit (BC557), not by software.
+- **Glove (ESP8266).** The hand's resting pose is zeroed at power-up. Tilting forward/back/left/right sends `FWD / BWD / LEFT / RIGHT`, a flat hand sends `STOP`. Packets go out at 20 Hz over ESP-NOW; if the robot hears nothing for 500 ms it stops. Each forward/back command moves the robot 0.5 m and each turn command turns it 90°, then it stops by itself; if the hand is levelled early it stops at once.
+- **Charging station.** A 38 kHz IR beacon (4× LTE-4208) is picked up by three TSOP4038 receivers on the robot. Once the glove has been at STOP with the beacon in view for 7 s, the robot steers in on its own, presses onto spring contacts, settles, and switches the motors off. The charge LED is driven by the charging circuit (BC557), not by software.
 - **Phone app (Flutter).** Joins the robot's `HDRG100-Robot` Wi-Fi and receives 2 Hz JSON telemetry over UDP 4210:
 
   ```json
@@ -116,8 +116,8 @@ Evde bakım gören hastaların ilaç kutusunu ev içinde taşıyan, kendi denges
 ### Sistem kısaca
 
 - **Robot:** MPU6050 200 Hz'de okunuyor, eğim tamamlayıcı filtreyle hesaplanıyor. Denge LQR ile sağlanıyor; durum vektörü eğim, eğim hızı, tekerlek konumu ve tekerlek hızı. Eğim ±35°'yi geçerse motorlar kesiliyor.
-- **Eldiven:** Açılışta elin duruşu sıfırlanıyor. El öne, arkaya, sağa, sola eğilince `FWD / BWD / RIGHT / LEFT`, düz tutulunca `STOP` gidiyor. 500 ms paket gelmezse robot duruyor.
-- **Şarj istasyonu:** 38 kHz IR fener ve robot üzerindeki üç TSOP4038 ile robot istasyonu buluyor, hizalanıyor, yaylı pedlere dayanıp duruyor. Şarj LED'i yazılımdan bağımsız, doğrudan şarj devresinden sürülüyor.
+- **Eldiven:** Açılışta elin duruşu sıfırlanıyor. El öne, arkaya, sağa, sola eğilince `FWD / BWD / RIGHT / LEFT`, düz tutulunca `STOP` gidiyor. 500 ms paket gelmezse robot duruyor. Robot her ileri/geri komutunda 0,5 m gidip, her dönüş komutunda 90° dönüp kendiliğinden duruyor; el erken düzelirse hemen duruyor.
+- **Şarj istasyonu:** Eldiven 7 sn `STOP`'ta kalır ve istasyon görünürse, 38 kHz IR fener ve robot üzerindeki üç TSOP4038 ile robot istasyonu buluyor, hizalanıyor, yaylı pedlere dayanıp duruyor. Şarj LED'i yazılımdan bağımsız, doğrudan şarj devresinden sürülüyor.
 - **Mobil uygulama:** Robotun `HDRG100-Robot` ağına bağlanıp UDP 4210 üzerinden 2 Hz telemetri alıyor. Kameradan kare farkıyla hareket tespiti yapıyor, şartnamedeki dört görevi (statik denge, eldivenle yönlendirme, otomatik şarj, bütünleşik görev) otomatik değerlendiriyor. Raporlar zaman damgalı kayıtla birlikte mühürleniyor; kayıt elle değiştirilirse mühür doğrulaması bozuluyor.
 
 ### Derleme ve kurulum

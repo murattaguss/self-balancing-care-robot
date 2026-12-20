@@ -102,13 +102,28 @@ Seri monitörü **115200** baud açın. `d` tuşu tanı çıktısını açar/kap
    * Robotu yukarıdan bakınca **sağa** döndürün → `yaw` **artmalı**.
 3. **Denge noktası:** Robotu dengede elle tutup `pitch` değerini okuyun ve `balanceOffsetDeg` olarak yazın.
 4. **LQR kazançları:** Şasiyi tartıp ağırlık merkezi yüksekliğini ölçün, `lqr_tasarim/lqr_hesapla.py`
-   içindeki değerleri güncelleyip çalıştırın; çıkan `LQR_K` satırını koda yapıştırın.
-   Salınım varsa `teta_max`'ı küçültün, robot kayıyorsa `konum_max`'ı küçültün.
-5. **Şarj istasyonu:** Şartname gereği robot istasyona oturup stabil olunca motorlar durur
+   içindeki değerleri güncelleyip çalıştırın; çıkan `LQR_K` ve üç `FF_...` (ileri besleme) satırını koda yapıştırın.
+   Teker çapını koddaki `WHEEL_DIAMETER_M`'ye, MPU6050'nin teker aksından yüksekliğini `IMU_HEIGHT_M`'ye yazın
+   (ivme telafisi bunu kullanıyor).
+   Gövde yavaşça büyük açılarla sallanıyorsa `teta_max`'ı küçültün; hızlı titriyor, motorlar
+   vızıldıyorsa `u_max`'ı küçültün (daha yumuşak kazanç); robot yerinde durmayıp kayıyorsa
+   `konum_max`'ı küçültün. Her değişiklikten sonra betiği çalıştırıp yeni `LQR_K` ve `FF_...` satırlarını yapıştırın.
+   İvme telafisi ve ileri besleme sorun çıkarırsa `ACCEL_COMP_ENABLE` / `FEEDFORWARD_ENABLE` ile ayrı ayrı kapatılıp
+   karşılaştırılabilir.
+5. **Düz gitme ve yumuşak kalkış:** Eldivenle ileri/geri sürerken robot zamanla bir yana dönüyorsa
+   `HEADING_KP_DPS_PER_DEG`'i artırın; sağa sola yalpalıyorsa azaltın. Kalkış ve duruşta ilaç kutusu
+   kayıyorsa `DRIVE_ACCEL_MPS2`'yi düşürün (hız 0,2 m/s'ye bu ivmeyle çıkar ve iner).
+6. **Eldiven komutları (şartname Ö2):** El öne/arkaya eğik tutuldukça robot **0,5 m** gidip kendiliğinden
+   durur; sağa/sola eğik tutuldukça **90°** döner. El erken düzelirse (STOP) robot hemen durur. Aynı hareketi
+   tekrarlamak için el önce düzeltilip yeniden eğilir (~1 m ileri = iki kez ileri). Mesafe ve açı
+   `STEP_DISTANCE_M` / `STEP_TURN_DEG`; eski davranış (el eğik kaldıkça sınırsız) için `GLOVE_STEP_MODE = false`.
+   **İstasyona yönelme (Ö5):** Eldiven STOP'tayken istasyonun IR feneri `DOCK_IDLE_WAIT_MS` (7 s) boyunca
+   görülürse robot otonom yanaşmaya başlar; böylece hedefte 5 s bekleme şartı sağlanır.
+7. **Şarj istasyonu:** Şartname gereği robot istasyona oturup stabil olunca motorlar durur
    (`DOCK_SETTLE_MS`). Bu yüzden istasyonda robotun **yaslanacağı bir dayanak** olmalı ve yaslanınca
    eğim **±10°'yi** geçmemeli (uygulama şarj doğrulamasında |eğim| ≤ 10° arar).
-6. **Yaklaşma hızı (GY-530):** Tanı çıktısındaki `tof` değeri istasyona yaklaştıkça azalmalı.
+8. **Yaklaşma hızı (GY-530):** Tanı çıktısındaki `tof` değeri istasyona yaklaştıkça azalmalı.
    Robot 250 mm'den itibaren yavaşlar, 60 mm'de en düşük hıza iner (`TOF_SLOWDOWN_*`).
    Sensör takılı değilse açılışta "vl53l0x bulunamadi" yazar ve yaklaşma sabit hızla yapılır.
-7. **Şarj algılama:** Robot istasyondayken tanı çıktısındaki `sarjGiris` gerilimi 9 V'un üstünde
+9. **Şarj algılama:** Robot istasyondayken tanı çıktısındaki `sarjGiris` gerilimi 9 V'un üstünde
    olmalı (`CHARGE_DETECT_VOLT`).
