@@ -54,3 +54,6 @@ android/local.properties
 
 # Depoya alınmayan yerel ekler (ders belgeleri, datasheet'ler, eski taslaklar)
 /ekler/
+
+# Ekip bilgilerini içeren yönetim planı (yalnız yerelde)
+/docs/proje-yonetim-plani/
