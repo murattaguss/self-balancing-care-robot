@@ -88,7 +88,7 @@ Update the measured mass and dimensions at the top of the script, run it, and pa
 
 ### Status
 
-Software for all modules is written and builds. Mechanical assembly and tuning on the real chassis start in week 8; full integration and the four-run rehearsals are planned for weeks 11–14.
+Software for all modules is written and builds. The three-layer 3D-printed chassis is printed and the robot is assembled with its motors, drivers and boards. Next are balance tuning on the real robot, end-to-end integration and the four-run rehearsals, planned for weeks 11–14.
 
 ### Team
 
@@ -158,7 +158,7 @@ Firmware Arduino IDE ile yüklenebilir. Robot için kart **ESP32 Dev Module**, e
 
 ### Durum
 
-Tüm modüllerin yazılımı hazır ve derleniyor. Robotun mekanik montajı ve gerçek şasi üzerindeki ayarlar 8. haftada başlıyor; uçtan uca entegrasyon ve 4 turluk provalar 11–14. haftalarda yapılacak.
+Tüm modüllerin yazılımı hazır ve derleniyor. Üç katlı 3D baskı şasi basıldı; robot motorları, sürücüleri ve kartlarıyla birlikte monte edildi. Sırada gerçek robot üzerinde denge ayarı, uçtan uca entegrasyon ve 11–14. haftalarda yapılacak 4 turluk provalar var.
 
 ### Ekip
 
