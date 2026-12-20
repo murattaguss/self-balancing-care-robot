@@ -1,0 +1,55 @@
+HDRG100 · 3D BASKI TEKERLEK VE MOTOR BRAKETİ
+
+DOSYALAR (STL ve STEP aynı model; baskı yönünde kaydedildi)
+- HDRG100_tekerlek.stl / .step         2 adet bas
+- HDRG100_motor_braketi.stl / .step    2 adet bas
+Sağ ve sol aynı parça; ayna kopyası gerekmez.
+
+BASKI AYARLARI
+- Malzeme: PETG
+- Katman: 0,2 mm
+- Duvar: 5 çevre (perimeter), üst/alt 5 katman
+- Doluluk: %40 gyroid
+- Destek: gerekmez
+- Yön: dosyadaki gibi bırakın
+    tekerlek: motora bakan iç yüzü tablada
+    braket:   yan yüzü tablada (en sağlam yön; katmanlar taban ve dik yüze paralel)
+- Toplam: ~97 cm³ dolu hacim, %40 dolulukla yaklaşık 100 g filament
+- Tekerlek ~40 g, braket ~19 g (dolu hacme göre)
+
+ÖLÇÜLER
+- Tekerlek: Ø70 jant, O-ring takılınca ~Ø72; genişlik 25 mm
+- Mil deliği: 6 mm D (motorun mili 6 mm, düz yüzü 5,5 mm)
+- Braket: taban 44 x 44 x 5 mm, dik yüz 4 mm; Kat 1'in kanallarına oturur
+- Montajda Kat 1'in altı yerden ~67 mm, motor gövdesi ~24 mm, braket ~21 mm yukarıda
+- Tekerlekler arası (orta-orta) 210 mm, toplam genişlik 235 mm
+
+GEREKEN VİDA VE PARÇALAR (2 tekerlek + 2 braket için)
+- M3 x 5 silindir başlı (alyan) vida - 12 adet   motor -> braket
+    6 mm'den uzun kullanmayın: motorun vida delikleri 3-4 mm derin.
+    Sadece M3 x 6 bulunursa başın altına bir pul koyun.
+- M3 x 16 vida + pul + somun - 8 adet   braket -> Kat 1 (hırdavat listesinde var)
+- M3 x 10 vida (alyan) - 2 adet + M3 somun - 2 adet   tekerleği mile sıkmak için
+- O-ring, kesit 3 mm, iç çap 62-64 mm - 4 adet (her tekerleğe 2)
+    Hırdavatçı, hidrolik-pnömatik ya da conta satan yerlerde bulunur.
+    Bulunamazsa: bisiklet iç lastiğinden 2 cm şerit kesip jantın etrafına sarın.
+
+MONTAJ
+1. Somunu tekerleğin göbeğindeki cebe üstten bırakın. M3 x 10 vidayı yandan
+   takıp birkaç diş geçirin (mil deliğine girmesin).
+2. Motoru brakete 6 adet M3 x 5 ile bağlayın. Mil, ovalin AŞAĞI ucunda olsun
+   (tabandan uzak uç). Ters olursa motor yere yaklaşır.
+3. Braketi Kat 1'in altına 4 adet M3 x 16 ile bağlayın: vida başı üstte,
+   pul ve somun altta. Braketin dik yüzü plaka kenarıyla aynı hizada.
+4. Tekerleği mile geçirin; vidanın milin DÜZ yüzüne geldiğini görün.
+   Braketle tekerlek arasında ~2,5 mm boşluk bırakıp vidayı sıkın.
+5. O-ringleri jant kanallarına geçirin.
+
+KONTROL
+- Milin boyunu ölçün: dişli kutusu yüzünden en az 12,7 mm olmalı
+  (set vidasının mile basabilmesi için). JGB37-520'de genelde 14-15 mm.
+- Tekerlek elle döndürüldüğünde yalpalamamalı; yalpalarsa vidayı gevşetip
+  tekerleği mile tam oturtun.
+- Dengeleme yazılımında teker yarıçapı: 0,036 m (lqr_hesapla.py).
+
+Model: docs/sasi/teker_braket_3d.py (ölçüler en üstte; değiştirip yeniden çalıştırın)
